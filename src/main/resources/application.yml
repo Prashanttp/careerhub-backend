@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: careerhub
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/careerhub}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:1233}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+    show-sql: true
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+
+jwt:
+  # Base64 or plain string that is sufficiently long. JJWT 0.12+ requires a minimum of 256 bits (32 bytes) of key size for HS256.
+  # This hex string is 64 characters (256 bits) long.
+  secret: ${JWT_SECRET:7d4a5b6c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a}
+  expiration: ${JWT_EXPIRATION:86400000} # 24 hours in milliseconds
