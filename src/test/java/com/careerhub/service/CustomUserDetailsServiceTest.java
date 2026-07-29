@@ -33,7 +33,7 @@ class CustomUserDetailsServiceTest {
         testUser = User.builder()
                 .id(1L)
                 .email("test@example.com")
-                .password("password")
+                .passwordHash("password")
                 .firstName("John")
                 .lastName("Doe")
                 .role(UserRole.ROLE_USER)
