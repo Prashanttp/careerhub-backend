@@ -121,7 +121,7 @@ public class ResumeIntegrationTest {
         assertEquals("PROFILE", detailedResponse.getSections().get(0).getType());
 
         // 5. Export to PDF
-        MvcResult pdfResult = mockMvc.perform(get("/api/v1/resumes/" + resumeResponse.getId() + "/export")
+        MvcResult pdfResult = mockMvc.perform(get("/api/v1/resumes/" + resumeResponse.getId() + "/pdf")
                         .header("Authorization", accessToken))
                 .andExpect(status().isOk())
                 .andReturn();

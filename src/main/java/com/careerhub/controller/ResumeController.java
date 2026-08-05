@@ -69,7 +69,7 @@ public class ResumeController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/{id}/export")
+    @GetMapping("/{id}/pdf")
     public ResponseEntity<byte[]> exportToPdf(@PathVariable Long id) {
         byte[] pdfBytes = resumeService.exportResumeToPdf(id);
 
