@@ -34,7 +34,7 @@ public class GeminiAiClient implements AiClient {
     }
 
     @Override
-    @Cacheable(value = "aiResponses", key = "#prompt")
+    @Cacheable(value = "aiResponses", key = "#prompt", unless = "#result == null or #result.trim().isEmpty()")
     @CircuitBreaker(name = "geminiClient", fallbackMethod = "fallbackGenerate")
     @Retry(name = "geminiClient")
     public String generate(String prompt) {
