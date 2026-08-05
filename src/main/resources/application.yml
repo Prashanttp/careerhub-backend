@@ -19,6 +19,11 @@ spring:
     baseline-on-migrate: true
     locations: classpath:db/migration
     placeholder-replacement: false
+  cache:
+    type: caffeine
+    cache-names: aiResponses
+    caffeine:
+      spec: expireAfterWrite=600s,maximumSize=1000
 
 jwt:
   # Base64 or plain string that is sufficiently long. JJWT 0.12+ requires a minimum of 256 bits (32 bytes) of key size for HS256.
@@ -35,3 +40,36 @@ management:
       show-details: always
       probes:
         enabled: true
+
+ai:
+  gemini:
+    model: gemini-1.5-flash
+    api-key: ${GEMINI_API_KEY:}
+    url: https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={apiKey}
+
+resilience4j:
+  retry:
+    instances:
+      geminiClient:
+        maxAttempts: 3
+        waitDuration: 1s
+        retryExceptions:
+          - org.springframework.web.client.RestClientException
+          - java.io.IOException
+  circuitbreaker:
+    instances:
+      geminiClient:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        recordExceptions:
+          - org.springframework.web.client.RestClientException
+          - java.io.IOException
+  timelimiter:
+    instances:
+      geminiClient:
+        timeoutDuration: 20s
