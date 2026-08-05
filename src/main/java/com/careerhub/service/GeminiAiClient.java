@@ -7,7 +7,9 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import com.careerhub.exception.ServiceUnavailableException;
+import com.careerhub.exception.GeminiApiException;
 
 import java.util.List;
 import java.util.Map;
@@ -86,12 +88,22 @@ public class GeminiAiClient implements AiClient {
             }
 
             return (String) parts.get(0).get("text");
+        } catch (RestClientResponseException ex) {
+            throw new GeminiApiException(ex.getStatusCode(), "Gemini API failed with status " + ex.getStatusCode() + ": " + ex.getResponseBodyAsString());
+        } catch (GeminiApiException ex) {
+            throw ex;
         } catch (Exception ex) {
             throw new ServiceUnavailableException("Gemini service error: " + ex.getMessage());
         }
     }
 
     public String fallbackGenerate(String prompt, Throwable t) {
+        if (t instanceof GeminiApiException) {
+            throw (GeminiApiException) t;
+        }
+        if (t.getCause() instanceof GeminiApiException) {
+            throw (GeminiApiException) t.getCause();
+        }
         throw new ServiceUnavailableException("AI Service is currently unavailable: " + t.getMessage());
     }
 }

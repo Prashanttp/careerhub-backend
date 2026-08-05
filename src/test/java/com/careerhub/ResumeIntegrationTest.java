@@ -221,4 +221,166 @@ public class ResumeIntegrationTest {
         byte[] photoBytes = getPhotoResult.getResponse().getContentAsByteArray();
         assertEquals("fake image content", new String(photoBytes));
     }
+
+    @Test
+    void testResumePdfExportWithAllSections() throws Exception {
+        // 1. Get templates and find "Classic-Photo"
+        MvcResult templatesResult = mockMvc.perform(get("/api/v1/templates")
+                        .header("Authorization", accessToken))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        List<Map<String, Object>> templatesList = objectMapper.readValue(
+                templatesResult.getResponse().getContentAsString(), List.class);
+
+        Long templateId = templatesList.stream()
+                .filter(t -> "Classic-Photo".equals(t.get("name")))
+                .map(t -> ((Number) t.get("id")).longValue())
+                .findFirst()
+                .orElse(1L);
+
+        // 2. Create Resume
+        ResumeRequest createRequest = new ResumeRequest("Full CV", templateId);
+        MvcResult createResult = mockMvc.perform(post("/api/v1/resumes")
+                        .header("Authorization", accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createRequest)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        ResumeResponse resumeResponse = objectMapper.readValue(
+                createResult.getResponse().getContentAsString(), ResumeResponse.class);
+
+        // 3. Add all 8 section types
+        Map<String, Object> personalInfoContent = Map.of(
+                "fullName", "Jane Doe",
+                "title", "Senior Developer",
+                "email", "jane.doe@example.com",
+                "phone", "123-456-7890",
+                "location", "New York, NY",
+                "linkedinUrl", "https://linkedin.com",
+                "githubUrl", "https://github.com",
+                "portfolioUrl", "https://portfolio.com",
+                "leetcodeUrl", "https://leetcode.com"
+        );
+        mockMvc.perform(post("/api/v1/resumes/" + resumeResponse.getId() + "/sections")
+                        .header("Authorization", accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ResumeSectionRequest("PERSONAL_INFO", personalInfoContent, 1))))
+                .andExpect(status().isCreated());
+
+        Map<String, Object> profileContent = Map.of(
+                "summary", "Accomplished software engineer with 10+ years experience."
+        );
+        mockMvc.perform(post("/api/v1/resumes/" + resumeResponse.getId() + "/sections")
+                        .header("Authorization", accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ResumeSectionRequest("PROFILE", profileContent, 2))))
+                .andExpect(status().isCreated());
+
+        List<Map<String, Object>> experienceContent = List.of(
+                Map.of(
+                        "role", "Principal Engineer",
+                        "company", "Google",
+                        "startDate", "2020-01-01",
+                        "endDate", "Present",
+                        "location", "Mountain View, CA",
+                        "description", "Leading AI and Cloud initiatives.",
+                        "bullets", List.of("Built next-gen coding assistants.", "Scaled API platform to 10M rps.")
+                )
+        );
+        mockMvc.perform(post("/api/v1/resumes/" + resumeResponse.getId() + "/sections")
+                        .header("Authorization", accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ResumeSectionRequest("EXPERIENCE", experienceContent, 3))))
+                .andExpect(status().isCreated());
+
+        List<Map<String, Object>> educationContent = List.of(
+                Map.of(
+                        "degree", "Master of Science in Computer Science",
+                        "institution", "Stanford University",
+                        "startDate", "2018-09-01",
+                        "endDate", "2020-06-01",
+                        "location", "Stanford, CA",
+                        "gpa", "4.0"
+                )
+        );
+        mockMvc.perform(post("/api/v1/resumes/" + resumeResponse.getId() + "/sections")
+                        .header("Authorization", accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ResumeSectionRequest("EDUCATION", educationContent, 4))))
+                .andExpect(status().isCreated());
+
+        List<Map<String, Object>> projectsContent = List.of(
+                Map.of(
+                        "name", "CareerHub App",
+                        "link", "https://careerhub.com",
+                        "date", "2026",
+                        "technologies", "Spring Boot, React, Flying Saucer",
+                        "description", "Advanced resume builder platform."
+                )
+        );
+        mockMvc.perform(post("/api/v1/resumes/" + resumeResponse.getId() + "/sections")
+                        .header("Authorization", accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ResumeSectionRequest("PROJECTS", projectsContent, 5))))
+                .andExpect(status().isCreated());
+
+        List<Map<String, Object>> certificationsContent = List.of(
+                Map.of(
+                        "name", "Google Cloud Professional Architect",
+                        "issuer", "Google Cloud",
+                        "date", "2025-05-12",
+                        "description", "Advanced cloud design certificate."
+                )
+        );
+        mockMvc.perform(post("/api/v1/resumes/" + resumeResponse.getId() + "/sections")
+                        .header("Authorization", accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ResumeSectionRequest("CERTIFICATIONS", certificationsContent, 6))))
+                .andExpect(status().isCreated());
+
+        List<Map<String, Object>> skillsContent = List.of(
+                Map.of(
+                        "category", "Languages",
+                        "skills", List.of("Java", "Python", "Go")
+                )
+        );
+        mockMvc.perform(post("/api/v1/resumes/" + resumeResponse.getId() + "/sections")
+                        .header("Authorization", accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ResumeSectionRequest("SKILLS", skillsContent, 7))))
+                .andExpect(status().isCreated());
+
+        List<Map<String, Object>> achievementsContent = List.of(
+                Map.of(
+                        "title", "Top Innovator Award",
+                        "date", "2024",
+                        "description", "Honored for AI innovations."
+                )
+        );
+        mockMvc.perform(post("/api/v1/resumes/" + resumeResponse.getId() + "/sections")
+                        .header("Authorization", accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ResumeSectionRequest("ACHIEVEMENTS", achievementsContent, 8))))
+                .andExpect(status().isCreated());
+
+        // 4. Upload photo
+        org.springframework.mock.web.MockMultipartFile mockFile = new org.springframework.mock.web.MockMultipartFile(
+                "file", "avatar.png", "image/png", "fake avatar content".getBytes());
+        mockMvc.perform(multipart("/api/v1/resumes/" + resumeResponse.getId() + "/photo")
+                        .file(mockFile)
+                        .header("Authorization", accessToken))
+                .andExpect(status().isOk());
+
+        // 5. Call GET /api/v1/resumes/{id}/pdf and verify
+        MvcResult pdfResult = mockMvc.perform(get("/api/v1/resumes/" + resumeResponse.getId() + "/pdf")
+                        .header("Authorization", accessToken))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        byte[] pdfBytes = pdfResult.getResponse().getContentAsByteArray();
+        assertNotNull(pdfBytes);
+        assertTrue(pdfBytes.length > 0);
+        assertEquals("application/pdf", pdfResult.getResponse().getContentType());
+    }
 }

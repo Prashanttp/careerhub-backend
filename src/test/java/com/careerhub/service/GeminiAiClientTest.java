@@ -76,6 +76,38 @@ class GeminiAiClientTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void testFailedGenerationPropagatesGeminiApiException() {
+        geminiAiClient = new GeminiAiClient(restClientBuilder, "model-2.0", "secret-api-key", "http://test/{model}?key={apiKey}");
+
+        RestClient.RequestBodyUriSpec requestBodyUriSpec = mock(RestClient.RequestBodyUriSpec.class);
+        RestClient.RequestBodySpec requestBodySpec = mock(RestClient.RequestBodySpec.class);
+        RestClient.ResponseSpec responseSpec = mock(RestClient.ResponseSpec.class);
+
+        when(restClient.post()).thenReturn(requestBodyUriSpec);
+        when(requestBodyUriSpec.uri(anyString())).thenReturn(requestBodySpec);
+        when(requestBodySpec.contentType(any())).thenReturn(requestBodySpec);
+        when(requestBodySpec.body(any(Object.class))).thenReturn(requestBodySpec);
+        when(requestBodySpec.retrieve()).thenReturn(responseSpec);
+
+        org.springframework.web.client.RestClientResponseException exception = 
+                new org.springframework.web.client.HttpClientErrorException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, 
+                        "Not Found", 
+                        "{\"error\": \"model retired\"}".getBytes(), 
+                        java.nio.charset.StandardCharsets.UTF_8
+                );
+        when(responseSpec.body(Map.class)).thenThrow(exception);
+
+        com.careerhub.exception.GeminiApiException thrown = assertThrows(
+                com.careerhub.exception.GeminiApiException.class, 
+                () -> geminiAiClient.generate("test prompt")
+        );
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, thrown.getStatusCode());
+        assertTrue(thrown.getMessage().contains("model retired"));
+    }
+
+    @Test
     void testFallbackMethod() {
         geminiAiClient = new GeminiAiClient(restClientBuilder, "model", "key", "http://test/{model}?key={apiKey}");
         assertThrows(ServiceUnavailableException.class, () -> 

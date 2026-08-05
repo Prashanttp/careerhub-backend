@@ -182,6 +182,7 @@ public class ResumeServiceImpl implements ResumeService {
 
         // Process template
         StringTemplateResolver resolver = new StringTemplateResolver();
+        resolver.setTemplateMode(org.thymeleaf.templatemode.TemplateMode.HTML);
         org.thymeleaf.spring6.SpringTemplateEngine engine = new org.thymeleaf.spring6.SpringTemplateEngine();
         engine.setTemplateResolver(resolver);
 
