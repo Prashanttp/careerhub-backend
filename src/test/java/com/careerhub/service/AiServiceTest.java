@@ -4,6 +4,7 @@ import com.careerhub.dto.*;
 import com.careerhub.entity.*;
 import com.careerhub.exception.ForbiddenException;
 import com.careerhub.exception.ResourceNotFoundException;
+import com.careerhub.repository.JobRepository;
 import com.careerhub.repository.ResumeRepository;
 import com.careerhub.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +40,9 @@ class AiServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private JobRepository jobRepository;
+
     private ObjectMapper objectMapper = new ObjectMapper();
 
     private AiServiceImpl aiService;
@@ -49,7 +53,7 @@ class AiServiceTest {
 
     @BeforeEach
     void setUp() {
-        aiService = new AiServiceImpl(aiClient, resumeRepository, userRepository, objectMapper);
+        aiService = new AiServiceImpl(aiClient, resumeRepository, userRepository, jobRepository, objectMapper);
 
         user = User.builder()
                 .id(1L)
@@ -173,5 +177,33 @@ class AiServiceTest {
 
         String result = aiService.generateCoverLetter(request);
         assertTrue(result.contains("Dear Hiring Manager"));
+    }
+
+    @Test
+    void testAnalyzeSkillGap_Success() {
+        SkillGapRequest request = new SkillGapRequest(100L, 10L);
+        Job job = Job.builder()
+                .id(10L)
+                .title("Software Engineer")
+                .company("Google")
+                .requirements("AWS and Docker knowledge")
+                .build();
+
+        when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(user));
+        when(resumeRepository.findById(100L)).thenReturn(Optional.of(resume));
+        when(jobRepository.findById(10L)).thenReturn(Optional.of(job));
+
+        String fakeAiResponse = "{\n" +
+                "  \"missingSkills\": [\"AWS\", \"Docker\"],\n" +
+                "  \"learningPlan\": \"1. Study AWS core services.\\n2. Learn Docker containerization.\"\n" +
+                "}";
+        when(aiClient.generate(anyString())).thenReturn(fakeAiResponse);
+
+        SkillGapResponse response = aiService.analyzeSkillGap(request);
+
+        assertNotNull(response);
+        assertEquals(2, response.getMissingSkills().size());
+        assertEquals("AWS", response.getMissingSkills().get(0));
+        assertTrue(response.getLearningPlan().contains("Study AWS"));
     }
 }

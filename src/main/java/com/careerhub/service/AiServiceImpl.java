@@ -8,6 +8,8 @@ import com.careerhub.exception.ForbiddenException;
 import com.careerhub.exception.ResourceNotFoundException;
 import com.careerhub.exception.ServiceUnavailableException;
 import com.careerhub.repository.ResumeRepository;
+import com.careerhub.entity.Job;
+import com.careerhub.repository.JobRepository;
 import com.careerhub.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -24,6 +26,7 @@ public class AiServiceImpl implements AiService {
     private final AiClient aiClient;
     private final ResumeRepository resumeRepository;
     private final UserRepository userRepository;
+    private final JobRepository jobRepository;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -109,6 +112,36 @@ public class AiServiceImpl implements AiService {
                 "Job Description:\n" + request.getJobDescription();
 
         return aiClient.generate(prompt);
+    }
+
+    @Override
+    public SkillGapResponse analyzeSkillGap(SkillGapRequest request) {
+        Resume resume = getValidatedResume(request.getResumeId());
+        String serializedResume = serializeResume(resume);
+
+        Job job = jobRepository.findById(request.getJobId())
+                .orElseThrow(() -> new ResourceNotFoundException("Job not found with ID: " + request.getJobId()));
+
+        String prompt = "You are a career development assistant. Analyze the candidate's resume against the " +
+                "following job posting requirements and identify missing skills. Also provide a structured, " +
+                "step-by-step learning plan for the candidate to acquire these missing skills.\n\n" +
+                "You must return the response as a valid JSON object matching this schema:\n" +
+                "{\n" +
+                "  \"missingSkills\": [\"AWS\", \"Docker\"],\n" +
+                "  \"learningPlan\": \"1. Learn Docker fundamentals...\\n2. Learn AWS core services...\"\n" +
+                "}\n" +
+                "Only return the raw JSON object, without any markdown formatting blocks or triple backticks.\n\n" +
+                "Resume:\n" + serializedResume + "\n\n" +
+                "Job Posting Requirements:\n" + job.getRequirements() + "\n\n" +
+                "Job Title: " + job.getTitle() + " at " + job.getCompany();
+
+        String rawResult = aiClient.generate(prompt);
+        try {
+            String cleanJson = cleanJsonResponse(rawResult);
+            return objectMapper.readValue(cleanJson, SkillGapResponse.class);
+        } catch (Exception ex) {
+            throw new ServiceUnavailableException("Failed to parse skill gap analysis from AI: " + ex.getMessage());
+        }
     }
 
     private String cleanJsonResponse(String response) {

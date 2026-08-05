@@ -40,4 +40,9 @@ public class AiController {
     public ResponseEntity<String> generateCoverLetter(@Valid @RequestBody CoverLetterRequest request) {
         return ResponseEntity.ok(aiService.generateCoverLetter(request));
     }
+
+    @PostMapping("/skill-gap")
+    public ResponseEntity<SkillGapResponse> analyzeSkillGap(@Valid @RequestBody SkillGapRequest request) {
+        return ResponseEntity.ok(aiService.analyzeSkillGap(request));
+    }
 }

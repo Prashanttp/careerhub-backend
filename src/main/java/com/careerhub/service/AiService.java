@@ -9,4 +9,5 @@ public interface AiService {
     String generateSummary(SummaryRequest request);
     List<String> improveBullets(BulletsRequest request);
     String generateCoverLetter(CoverLetterRequest request);
+    SkillGapResponse analyzeSkillGap(SkillGapRequest request);
 }
