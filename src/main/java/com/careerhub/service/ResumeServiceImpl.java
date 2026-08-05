@@ -8,7 +8,11 @@ import com.careerhub.repository.ResumeRepository;
 import com.careerhub.repository.ResumeSectionRepository;
 import com.careerhub.repository.TemplateRepository;
 import com.careerhub.repository.UserRepository;
+import com.careerhub.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -165,6 +169,11 @@ public class ResumeServiceImpl implements ResumeService {
         context.setVariable("user", resume.getUser());
         context.setVariable("resume", resume);
 
+        if (resume.getPhotoBytes() != null) {
+            String base64 = Base64.getEncoder().encodeToString(resume.getPhotoBytes());
+            context.setVariable("photoBase64", "data:" + resume.getPhotoContentType() + ";base64," + base64);
+        }
+
         // Bind sections explicitly
         for (ResumeSection section : resume.getSections()) {
             String varName = getSectionVariableName(section.getType());
@@ -226,6 +235,8 @@ public class ResumeServiceImpl implements ResumeService {
             case PROJECTS: return "projectsSection";
             case SKILLS: return "skillsSection";
             case ACHIEVEMENTS: return "achievementsSection";
+            case PERSONAL_INFO: return "personalInfoSection";
+            case CERTIFICATIONS: return "certificationsSection";
             default: return type.name().toLowerCase() + "Section";
         }
     }
@@ -259,5 +270,75 @@ public class ResumeServiceImpl implements ResumeService {
                 .name(template.getName())
                 .htmlContent(template.getHtmlContent())
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public ResumeResponse uploadPhoto(Long id, byte[] photoBytes, String contentType) {
+        Resume resume = getValidatedResume(id);
+        User user = resume.getUser();
+
+        resume.setPhotoBytes(photoBytes);
+        resume.setPhotoContentType(contentType);
+
+        // Find or create PERSONAL_INFO section
+        ResumeSection personalInfoSection = resume.getSections().stream()
+                .filter(s -> s.getType() == SectionType.PERSONAL_INFO)
+                .findFirst()
+                .orElse(null);
+
+        if (personalInfoSection == null) {
+            Map<String, Object> content = new HashMap<>();
+            content.put("fullName", user.getFirstName() + " " + user.getLastName());
+            content.put("title", "");
+            content.put("email", user.getEmail());
+            content.put("phone", null);
+            content.put("location", null);
+            content.put("linkedinUrl", "");
+            content.put("githubUrl", "");
+            content.put("portfolioUrl", "");
+            content.put("leetcodeUrl", "");
+            content.put("photoUrl", "/api/v1/resumes/" + id + "/photo");
+
+            personalInfoSection = ResumeSection.builder()
+                    .resume(resume)
+                    .type(SectionType.PERSONAL_INFO)
+                    .content(content)
+                    .displayOrder(0)
+                    .build();
+            resume.getSections().add(personalInfoSection);
+        } else {
+            Map<String, Object> content;
+            if (personalInfoSection.getContent() instanceof Map) {
+                content = new HashMap<>((Map<String, Object>) personalInfoSection.getContent());
+            } else {
+                content = new HashMap<>();
+            }
+            content.put("photoUrl", "/api/v1/resumes/" + id + "/photo");
+            personalInfoSection.setContent(content);
+        }
+
+        Resume savedResume = resumeRepository.save(resume);
+        return mapToResumeResponse(savedResume);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] getPhotoBytes(Long id) {
+        Resume resume = getValidatedResume(id);
+        if (resume.getPhotoBytes() == null) {
+            throw new ResourceNotFoundException("Photo not found for resume ID: " + id);
+        }
+        return resume.getPhotoBytes();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String getPhotoContentType(Long id) {
+        Resume resume = getValidatedResume(id);
+        if (resume.getPhotoContentType() == null) {
+            throw new ResourceNotFoundException("Photo not found for resume ID: " + id);
+        }
+        return resume.getPhotoContentType();
     }
 }

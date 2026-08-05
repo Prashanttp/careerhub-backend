@@ -189,4 +189,36 @@ public class ResumeIntegrationTest {
                         .header("Authorization", anotherToken))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void testPhotoUploadAndRetrieval() throws Exception {
+        // 1. Create a resume
+        ResumeRequest resumeRequest = new ResumeRequest("Resume with Photo", 1L);
+        MvcResult createResult = mockMvc.perform(post("/api/v1/resumes")
+                        .header("Authorization", accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(resumeRequest)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        ResumeResponse resumeResponse = objectMapper.readValue(
+                createResult.getResponse().getContentAsString(), ResumeResponse.class);
+
+        // 2. Upload photo
+        org.springframework.mock.web.MockMultipartFile mockFile = new org.springframework.mock.web.MockMultipartFile(
+                "file", "test.jpg", "image/jpeg", "fake image content".getBytes());
+
+        mockMvc.perform(multipart("/api/v1/resumes/" + resumeResponse.getId() + "/photo")
+                        .file(mockFile)
+                        .header("Authorization", accessToken))
+                .andExpect(status().isOk());
+
+        // 3. Get photo
+        MvcResult getPhotoResult = mockMvc.perform(get("/api/v1/resumes/" + resumeResponse.getId() + "/photo")
+                        .header("Authorization", accessToken))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        byte[] photoBytes = getPhotoResult.getResponse().getContentAsByteArray();
+        assertEquals("fake image content", new String(photoBytes));
+    }
 }

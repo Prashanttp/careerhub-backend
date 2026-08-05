@@ -45,4 +45,10 @@ public class Resume {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    @Column(name = "photo_bytes")
+    private byte[] photoBytes;
+
+    @Column(name = "photo_content_type")
+    private String photoContentType;
 }

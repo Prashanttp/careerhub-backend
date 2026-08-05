@@ -6,5 +6,7 @@ public enum SectionType {
     EXPERIENCE,
     PROJECTS,
     SKILLS,
-    ACHIEVEMENTS
+    ACHIEVEMENTS,
+    PERSONAL_INFO,
+    CERTIFICATIONS
 }

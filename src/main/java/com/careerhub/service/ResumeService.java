@@ -18,4 +18,8 @@ public interface ResumeService {
     byte[] exportResumeToPdf(Long id);
 
     List<TemplateResponse> getAllTemplates();
+
+    ResumeResponse uploadPhoto(Long id, byte[] photoBytes, String contentType);
+    byte[] getPhotoBytes(Long id);
+    String getPhotoContentType(Long id);
 }
