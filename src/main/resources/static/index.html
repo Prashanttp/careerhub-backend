@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CareerHub - AI Outbound Job Engine</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            400: '#818cf8',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            900: '#312e81',
+                        },
+                        dark: {
+                            bg: '#0b0f17',
+                            card: '#111726',
+                            border: '#1e293b',
+                            hover: '#182234'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- React 18 & ReactDOM UMD -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <!-- Babel standalone for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body {
+            background-color: #0b0f17;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #0b0f17;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #1e293b;
+            border-radius: 3px;
+        }
+        .glass-panel {
+            background: rgba(17, 23, 38, 0.75);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+    </style>
+</head>
+<body class="min-h-screen custom-scrollbar">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Sample initial leads if DB is completely empty on first load
+        const SAMPLE_LEADS = [
+            {
+                companyName: "Stripe",
+                roleTitle: "Senior Backend Engineer - Java / Spring Boot",
+                contactEmail: "recruiting@stripe.com",
+                location: "San Francisco, CA (Remote)",
+                jobDescription: "We are looking for a Senior Java Engineer to scale high-throughput payment infrastructure using Spring Boot, PostgreSQL, and Kafka.",
+                sourceUrl: "https://stripe.com/jobs/123",
+                candidateProfileId: 1
+            },
+            {
+                companyName: "Datadog",
+                roleTitle: "Staff Software Engineer - Distributed Systems",
+                contactEmail: "careers@datadoghq.com",
+                location: "New York, NY (Hybrid)",
+                jobDescription: "Build real-time monitoring microservices with Java 21, WebFlux, Resilience4j, and AWS cloud infrastructure.",
+                sourceUrl: "https://datadoghq.com/careers/456",
+                candidateProfileId: 1
+            },
+            {
+                companyName: "Vercel",
+                roleTitle: "Lead Infrastructure Architect",
+                contactEmail: "hiring@vercel.com",
+                location: "Remote",
+                jobDescription: "Optimize high-availability serverless deployments and edge network API gateways.",
+                sourceUrl: "https://vercel.com/careers/789",
+                candidateProfileId: 1
+            }
+        ];
+
+        function App() {
+            const [stats, setStats] = useState({
+                totalLeads: 0,
+                totalSent: 0,
+                totalQueued: 0,
+                sentToday: 0,
+                dailyLimit: 35,
+                gmailConnected: false
+            });
+
+            const [leads, setLeads] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [selectedLeadPitch, setSelectedLeadPitch] = useState(null);
+            const [showResumeModal, setShowResumeModal] = useState(false);
+            const [showAddLeadModal, setShowAddLeadModal] = useState(false);
+            const [candidateProfile, setCandidateProfile] = useState(null);
+            const [actionLoading, setActionLoading] = useState({});
+
+            // Form States
+            const [uploadingResume, setUploadingResume] = useState(false);
+            const [newLeadForm, setNewLeadForm] = useState({
+                companyName: '',
+                roleTitle: '',
+                contactEmail: '',
+                location: '',
+                jobDescription: '',
+                sourceUrl: ''
+            });
+
+            useEffect(() => {
+                fetchStats();
+                fetchLeads();
+                fetchProfile();
+                const interval = setInterval(() => {
+                    fetchStats();
+                    fetchLeads();
+                }, 10000);
+                return () => clearInterval(interval);
+            }, []);
+
+            useEffect(() => {
+                if (window.lucide) {
+                    window.lucide.createIcons();
+                }
+            });
+
+            const fetchStats = async () => {
+                try {
+                    const res = await fetch('/api/v1/outreach/dashboard/stats?userId=1');
+                    if (res.ok) {
+                        const data = await res.json();
+                        setStats(data);
+                    }
+                } catch (err) {
+                    console.error("Failed to fetch stats:", err);
+                }
+            };
+
+            const fetchProfile = async () => {
+                try {
+                    const res = await fetch('/api/v1/outreach/profiles/1');
+                    if (res.ok) {
+                        const data = await res.json();
+                        setCandidateProfile(data);
+                    }
+                } catch (err) {
+                    console.error("Failed to fetch profile:", err);
+                }
+            };
+
+            const fetchLeads = async () => {
+                try {
+                    const res = await fetch('/api/v1/outreach/leads');
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.length === 0) {
+                            // Seed sample leads if empty
+                            await seedSampleLeads();
+                        } else {
+                            setLeads(data);
+                        }
+                    }
+                } catch (err) {
+                    console.error("Failed to fetch leads:", err);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const seedSampleLeads = async () => {
+                for (const sample of SAMPLE_LEADS) {
+                    try {
+                        await fetch('/api/v1/outreach/leads/manual', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(sample)
+                        });
+                    } catch (e) {
+                        console.error(e);
+                    }
+                }
+                const res = await fetch('/api/v1/outreach/leads');
+                if (res.ok) {
+                    setLeads(await res.json());
+                }
+            };
+
+            const handleGeneratePitch = async (leadId) => {
+                setActionLoading(prev => ({ ...prev, [leadId]: true }));
+                try {
+                    const profileId = candidateProfile ? candidateProfile.id : 1;
+                    const res = await fetch(`/api/v1/outreach/leads/${leadId}/generate-pitch?profileId=${profileId}`, {
+                        method: 'POST'
+                    });
+                    if (res.ok) {
+                        const msgData = await res.json();
+                        await fetchLeads();
+                        await fetchStats();
+                        setSelectedLeadPitch(msgData);
+                    } else {
+                        alert("Failed to generate pitch via Gemini API.");
+                    }
+                } catch (err) {
+                    console.error("Error generating pitch:", err);
+                    alert("Error calling pitch generation endpoint.");
+                } finally {
+                    setActionLoading(prev => ({ ...prev, [leadId]: false }));
+                }
+            };
+
+            const handleQueueSend = async (leadId) => {
+                setActionLoading(prev => ({ ...prev, [leadId]: true }));
+                try {
+                    const res = await fetch(`/api/v1/outreach/leads/${leadId}/queue`, {
+                        method: 'POST'
+                    });
+                    if (res.ok) {
+                        await fetchLeads();
+                        await fetchStats();
+                    }
+                } catch (err) {
+                    console.error("Error queueing lead:", err);
+                } finally {
+                    setActionLoading(prev => ({ ...prev, [leadId]: false }));
+                }
+            };
+
+            const handleBatchQueue = async () => {
+                try {
+                    const res = await fetch('/api/v1/outreach/leads/batch-queue?minScore=70.0', {
+                        method: 'POST'
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        alert(`Batch queued ${data.queuedCount} high-match leads!`);
+                        fetchLeads();
+                        fetchStats();
+                    }
+                } catch (err) {
+                    console.error("Error batch queueing:", err);
+                }
+            };
+
+            const handleResumeUpload = async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                setUploadingResume(true);
+                const formData = new FormData();
+                formData.append('userId', '1');
+                formData.append('file', file);
+
+                try {
+                    const res = await fetch('/api/v1/outreach/resume/upload', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        setCandidateProfile(data);
+                        alert(`Resume parsed successfully! Extracted ${data.extractedSkills?.length || 0} skills.`);
+                        setShowResumeModal(false);
+                    } else {
+                        alert("Failed to parse uploaded PDF resume.");
+                    }
+                } catch (err) {
+                    console.error("Upload failed:", err);
+                    alert("Resume upload error.");
+                } finally {
+                    setUploadingResume(false);
+                }
+            };
+
+            const handleAddLeadSubmit = async (e) => {
+                e.preventDefault();
+                try {
+                    const res = await fetch('/api/v1/outreach/leads/manual', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...newLeadForm, candidateProfileId: candidateProfile?.id || 1 })
+                    });
+                    if (res.ok) {
+                        setNewLeadForm({
+                            companyName: '',
+                            roleTitle: '',
+                            contactEmail: '',
+                            location: '',
+                            jobDescription: '',
+                            sourceUrl: ''
+                        });
+                        setShowAddLeadModal(false);
+                        fetchLeads();
+                        fetchStats();
+                    }
+                } catch (err) {
+                    console.error("Failed to create manual lead:", err);
+                }
+            };
+
+            const handleConnectGmail = () => {
+                window.location.href = '/api/v1/outreach/oauth2/authorize?userId=1';
+            };
+
+            const quotaPercentage = Math.min(100, Math.round((stats.sentToday / stats.dailyLimit) * 100));
+
+            return (
+                <div className="min-h-screen bg-dark-bg text-slate-100 flex flex-col">
+                    
+                    {/* TOP NAVBAR */}
+                    <header className="border-b border-dark-border bg-dark-card/80 backdrop-blur sticky top-0 z-40">
+                        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+                            <div className="flex items-center space-x-3">
+                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center font-bold text-white shadow-lg shadow-indigo-500/20">
+                                    CH
+                                </div>
+                                <div>
+                                    <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
+                                        CareerHub <span className="text-xs bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 px-2 py-0.5 rounded-full uppercase tracking-wider font-semibold">AI Outbound Engine</span>
+                                    </h1>
+                                    <p className="text-xs text-slate-400">Arya Outbound Cold Pitch & Gmail Dispatcher</p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center space-x-4">
+                                {/* GMAIL STATUS BADGE */}
+                                <div className={`flex items-center space-x-2 px-3 py-1.5 rounded-lg border text-xs font-medium ${
+                                    stats.gmailConnected 
+                                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' 
+                                        : 'bg-amber-500/10 border-amber-500/30 text-amber-400'
+                                }`}>
+                                    <span className={`w-2 h-2 rounded-full ${stats.gmailConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
+                                    <span>{stats.gmailConnected ? 'Gmail API Active' : 'Gmail Not Linked'}</span>
+                                </div>
+
+                                <button 
+                                    onClick={handleConnectGmail}
+                                    className="px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition-all shadow-lg shadow-indigo-600/30 flex items-center gap-2">
+                                    <i data-lucide="mail" className="w-4 h-4"></i>
+                                    {stats.gmailConnected ? 'Reconnect Gmail' : 'Connect Gmail OAuth'}
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* MAIN CONTENT AREA */}
+                    <main className="max-w-7xl mx-auto px-6 py-8 flex-1 w-full space-y-8">
+
+                        {/* STATS HEADER & METRICS */}
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                            
+                            {/* QUOTA CARD */}
+                            <div className="glass-panel rounded-2xl p-5 flex flex-col justify-between space-y-4">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Safe Send Quota</span>
+                                    <i data-lucide="shield-check" className="w-4 h-4 text-emerald-400"></i>
+                                </div>
+                                <div>
+                                    <div className="flex items-baseline justify-between mb-2">
+                                        <span className="text-2xl font-bold text-white">{stats.sentToday} <span className="text-sm font-normal text-slate-400">/ {stats.dailyLimit}</span></span>
+                                        <span className="text-xs font-bold text-indigo-400">{quotaPercentage}%</span>
+                                    </div>
+                                    <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                                        <div className="bg-gradient-to-r from-indigo-500 to-emerald-400 h-full transition-all duration-500" style={{ width: `${quotaPercentage}%` }}></div>
+                                    </div>
+                                </div>
+                                <p className="text-[11px] text-slate-500">Anti-spam rate limit protection active (Max 35/day)</p>
+                            </div>
+
+                            {/* TOTAL LEADS */}
+                            <div className="glass-panel rounded-2xl p-5 flex flex-col justify-between">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Target Leads</span>
+                                    <i data-lucide="target" className="w-4 h-4 text-indigo-400"></i>
+                                </div>
+                                <div className="mt-4">
+                                    <span className="text-3xl font-extrabold text-white">{stats.totalLeads}</span>
+                                    <p className="text-xs text-slate-400 mt-1">Discovered job opportunities</p>
+                                </div>
+                            </div>
+
+                            {/* QUEUED LEADS */}
+                            <div className="glass-panel rounded-2xl p-5 flex flex-col justify-between">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Throttled Queue</span>
+                                    <i data-lucide="clock" className="w-4 h-4 text-amber-400"></i>
+                                </div>
+                                <div className="mt-4">
+                                    <span className="text-3xl font-extrabold text-amber-400">{stats.totalQueued}</span>
+                                    <p className="text-xs text-slate-400 mt-1">Pending dispatch scheduler</p>
+                                </div>
+                            </div>
+
+                            {/* DISPATCHED EMAILS */}
+                            <div className="glass-panel rounded-2xl p-5 flex flex-col justify-between">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Sent via Gmail</span>
+                                    <i data-lucide="send" className="w-4 h-4 text-emerald-400"></i>
+                                </div>
+                                <div className="mt-4">
+                                    <span className="text-3xl font-extrabold text-emerald-400">{stats.totalSent}</span>
+                                    <p className="text-xs text-slate-400 mt-1">Verified inbox dispatches</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* QUICK ACTIONS BAR */}
+                        <div className="flex flex-wrap items-center justify-between gap-4 glass-panel p-4 rounded-2xl">
+                            <div className="flex items-center space-x-3">
+                                <button 
+                                    onClick={() => setShowResumeModal(true)}
+                                    className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all">
+                                    <i data-lucide="file-text" className="w-4 h-4 text-indigo-400"></i>
+                                    {candidateProfile ? 'Update Resume PDF' : 'Upload Resume PDF'}
+                                </button>
+
+                                <button 
+                                    onClick={handleBatchQueue}
+                                    className="px-4 py-2.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all">
+                                    <i data-lucide="zap" className="w-4 h-4 text-indigo-400"></i>
+                                    Queue High Matches (≥70%)
+                                </button>
+                            </div>
+
+                            <div className="flex items-center space-x-3">
+                                {candidateProfile && candidateProfile.extractedSkills && candidateProfile.extractedSkills.length > 0 && (
+                                    <div className="hidden lg:flex items-center space-x-1 bg-slate-900/80 px-3 py-1.5 rounded-lg border border-slate-800">
+                                        <span className="text-[11px] text-slate-400 mr-1 font-medium">Top Skills:</span>
+                                        {candidateProfile.extractedSkills.slice(0, 4).map((skill, idx) => (
+                                            <span key={idx} className="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded font-mono">
+                                                {skill}
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+
+                                <button 
+                                    onClick={() => setShowAddLeadModal(true)}
+                                    className="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-600/20 flex items-center gap-2 transition-all">
+                                    <i data-lucide="plus-circle" className="w-4 h-4"></i>
+                                    + Add Job Lead
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* MATCHED LEADS FEED */}
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
+                                    <i data-lucide="sparkles" className="w-5 h-5 text-indigo-400"></i>
+                                    AI-Matched Job Opportunities
+                                </h2>
+                                <span className="text-xs text-slate-400">Auto-updating feed</span>
+                            </div>
+
+                            {loading ? (
+                                <div className="text-center py-12 glass-panel rounded-2xl">
+                                    <div className="inline-block animate-spin w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full"></div>
+                                    <p className="text-xs text-slate-400 mt-3">Loading matched opportunities...</p>
+                                </div>
+                            ) : leads.length === 0 ? (
+                                <div className="text-center py-16 glass-panel rounded-2xl space-y-3">
+                                    <i data-lucide="folder-open" className="w-12 h-12 text-slate-600 mx-auto"></i>
+                                    <h3 className="text-base font-semibold text-slate-300">No Job Leads Found</h3>
+                                    <p className="text-xs text-slate-500 max-w-sm mx-auto">Click "+ Add Job Lead" or upload your resume to discover matching opportunities.</p>
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-1 gap-4">
+                                    {leads.map(lead => (
+                                        <div key={lead.id} className="glass-panel p-6 rounded-2xl hover:border-indigo-500/40 transition-all duration-300 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                                            
+                                            {/* LEFT COMPANY & ROLE INFO */}
+                                            <div className="flex items-start space-x-4 flex-1">
+                                                <div className="w-12 h-12 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center font-extrabold text-indigo-400 text-lg shadow-inner">
+                                                    {lead.companyName ? lead.companyName.charAt(0) : 'C'}
+                                                </div>
+                                                <div className="space-y-1 flex-1">
+                                                    <div className="flex items-center space-x-3">
+                                                        <h3 className="text-base font-bold text-white hover:text-indigo-300 transition-colors">
+                                                            {lead.roleTitle}
+                                                        </h3>
+                                                        {lead.matchScore && lead.matchScore > 0 ? (
+                                                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                                                                lead.matchScore >= 80 
+                                                                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' 
+                                                                    : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                                                            }`}>
+                                                                {lead.matchScore}% Match
+                                                            </span>
+                                                        ) : null}
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                                                        <span className="font-medium text-slate-300 flex items-center gap-1">
+                                                            <i data-lucide="building" className="w-3.5 h-3.5 text-slate-500"></i>
+                                                            {lead.companyName}
+                                                        </span>
+                                                        <span>•</span>
+                                                        <span className="flex items-center gap-1">
+                                                            <i data-lucide="mail" className="w-3.5 h-3.5 text-slate-500"></i>
+                                                            {lead.contactEmail}
+                                                        </span>
+                                                    </div>
+
+                                                    {/* MATCHED SKILLS OVERLAP */}
+                                                    {lead.extractedSkills && lead.extractedSkills.length > 0 && (
+                                                        <div className="flex flex-wrap gap-1.5 pt-2">
+                                                            {lead.extractedSkills.slice(0, 5).map((skill, sIdx) => (
+                                                                <span key={sIdx} className="text-[10px] bg-slate-800/80 border border-slate-700 text-slate-300 px-2 py-0.5 rounded-md font-mono">
+                                                                    {skill}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {/* RIGHT STATUS & ACTIONS */}
+                                            <div className="flex items-center space-x-3 self-end md:self-center">
+                                                
+                                                {/* PITCH PREVIEW BUTTON */}
+                                                {lead.emailBodyHtml && (
+                                                    <button 
+                                                        onClick={() => setSelectedLeadPitch(lead)}
+                                                        className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5">
+                                                        <i data-lucide="eye" className="w-3.5 h-3.5 text-indigo-400"></i>
+                                                        View Pitch
+                                                    </button>
+                                                )}
+
+                                                {/* STATE-AWARE ACTION BUTTON */}
+                                                {lead.status === 'DISCOVERED' && (
+                                                    <button 
+                                                        onClick={() => handleGeneratePitch(lead.id)}
+                                                        disabled={actionLoading[lead.id]}
+                                                        className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all shadow-lg shadow-indigo-600/20 flex items-center gap-2">
+                                                        {actionLoading[lead.id] ? (
+                                                            <span className="inline-block animate-spin w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full"></span>
+                                                        ) : (
+                                                            <i data-lucide="sparkles" className="w-3.5 h-3.5"></i>
+                                                        )}
+                                                        Generate Pitch
+                                                    </button>
+                                                )}
+
+                                                {lead.status === 'PITCH_GENERATED' && (
+                                                    <button 
+                                                        onClick={() => handleQueueSend(lead.id)}
+                                                        disabled={actionLoading[lead.id]}
+                                                        className="px-4 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-semibold transition-all shadow-lg shadow-amber-600/20 flex items-center gap-2">
+                                                        <i data-lucide="clock" className="w-3.5 h-3.5"></i>
+                                                        Queue Send
+                                                    </button>
+                                                )}
+
+                                                {lead.status === 'QUEUED' && (
+                                                    <div className="px-4 py-2 bg-amber-500/10 border border-amber-500/30 text-amber-400 rounded-xl text-xs font-semibold flex items-center gap-2">
+                                                        <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                                                        Queued (Throttled)
+                                                    </div>
+                                                )}
+
+                                                {lead.status === 'SENT' && (
+                                                    <div className="px-4 py-2 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-xl text-xs font-semibold flex items-center gap-2">
+                                                        <i data-lucide="check-circle" className="w-4 h-4 text-emerald-400"></i>
+                                                        Sent via Gmail
+                                                    </div>
+                                                )}
+
+                                                {lead.status === 'FAILED' && (
+                                                    <button 
+                                                        onClick={() => handleQueueSend(lead.id)}
+                                                        className="px-4 py-2 bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 rounded-xl text-xs font-semibold flex items-center gap-2">
+                                                        <i data-lucide="alert-triangle" className="w-4 h-4 text-red-400"></i>
+                                                        Failed (Retry)
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                    </main>
+
+                    {/* MODAL: RESUME UPLOAD */}
+                    {showResumeModal && (
+                        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+                            <div className="glass-panel w-full max-w-md rounded-2xl p-6 space-y-6">
+                                <div className="flex items-center justify-between">
+                                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                                        <i data-lucide="file-up" className="w-5 h-5 text-indigo-400"></i>
+                                        Upload Candidate Resume PDF
+                                    </h3>
+                                    <button onClick={() => setShowResumeModal(false)} className="text-slate-400 hover:text-white">
+                                        <i data-lucide="x" className="w-5 h-5"></i>
+                                    </button>
+                                </div>
+
+                                <div className="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-2xl p-8 text-center transition-colors">
+                                    <i data-lucide="upload-cloud" className="w-12 h-12 text-slate-500 mx-auto mb-3"></i>
+                                    <p className="text-xs text-slate-300 font-medium">Select a PDF file to extract skills</p>
+                                    <p className="text-[11px] text-slate-500 mt-1">Apache PDFBox 3.0 + Gemini Parsing</p>
+                                    <input 
+                                        type="file" 
+                                        accept=".pdf" 
+                                        onChange={handleResumeUpload} 
+                                        className="hidden" 
+                                        id="resume-file-input"
+                                    />
+                                    <label 
+                                        htmlFor="resume-file-input" 
+                                        className="mt-4 inline-block px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold cursor-pointer transition-all">
+                                        {uploadingResume ? 'Parsing PDF via Gemini...' : 'Choose PDF File'}
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* MODAL: ADD MANUAL LEAD */}
+                    {showAddLeadModal && (
+                        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+                            <div className="glass-panel w-full max-w-lg rounded-2xl p-6 space-y-6">
+                                <div className="flex items-center justify-between">
+                                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                                        <i data-lucide="plus-circle" className="w-5 h-5 text-indigo-400"></i>
+                                        Add Target Job Opportunity
+                                    </h3>
+                                    <button onClick={() => setShowAddLeadModal(false)} className="text-slate-400 hover:text-white">
+                                        <i data-lucide="x" className="w-5 h-5"></i>
+                                    </button>
+                                </div>
+
+                                <form onSubmit={handleAddLeadSubmit} className="space-y-4">
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="text-xs font-semibold text-slate-400 block mb-1">Company Name</label>
+                                            <input 
+                                                type="text" 
+                                                required
+                                                placeholder="e.g. OpenAI"
+                                                value={newLeadForm.companyName}
+                                                onChange={e => setNewLeadForm({...newLeadForm, companyName: e.target.value})}
+                                                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-indigo-500 outline-none"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-semibold text-slate-400 block mb-1">Role Title</label>
+                                            <input 
+                                                type="text" 
+                                                required
+                                                placeholder="e.g. Senior Backend Engineer"
+                                                value={newLeadForm.roleTitle}
+                                                onChange={e => setNewLeadForm({...newLeadForm, roleTitle: e.target.value})}
+                                                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-indigo-500 outline-none"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="text-xs font-semibold text-slate-400 block mb-1">Recruiter Email</label>
+                                            <input 
+                                                type="email" 
+                                                required
+                                                placeholder="recruiter@company.com"
+                                                value={newLeadForm.contactEmail}
+                                                onChange={e => setNewLeadForm({...newLeadForm, contactEmail: e.target.value})}
+                                                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-indigo-500 outline-none"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-semibold text-slate-400 block mb-1">Location</label>
+                                            <input 
+                                                type="text" 
+                                                placeholder="San Francisco, CA"
+                                                value={newLeadForm.location}
+                                                onChange={e => setNewLeadForm({...newLeadForm, location: e.target.value})}
+                                                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-indigo-500 outline-none"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label className="text-xs font-semibold text-slate-400 block mb-1">Job Description</label>
+                                        <textarea 
+                                            rows="4"
+                                            placeholder="Paste the key job requirements here..."
+                                            value={newLeadForm.jobDescription}
+                                            onChange={e => setNewLeadForm({...newLeadForm, jobDescription: e.target.value})}
+                                            className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-indigo-500 outline-none custom-scrollbar"
+                                        ></textarea>
+                                    </div>
+
+                                    <div className="flex justify-end space-x-3 pt-2">
+                                        <button 
+                                            type="button" 
+                                            onClick={() => setShowAddLeadModal(false)}
+                                            className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-semibold">
+                                            Cancel
+                                        </button>
+                                        <button 
+                                            type="submit"
+                                            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-600/20">
+                                            Save Opportunity
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* MODAL: VIEW PITCH PREVIEW */}
+                    {selectedLeadPitch && (
+                        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+                            <div className="glass-panel w-full max-w-2xl rounded-2xl p-6 space-y-4">
+                                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                                    <div className="flex items-center space-x-2">
+                                        <i data-lucide="mail" className="w-5 h-5 text-indigo-400"></i>
+                                        <h3 className="text-base font-bold text-white">AI-Generated Cold Pitch Preview</h3>
+                                    </div>
+                                    <button onClick={() => setSelectedLeadPitch(null)} className="text-slate-400 hover:text-white">
+                                        <i data-lucide="x" className="w-5 h-5"></i>
+                                    </button>
+                                </div>
+
+                                <div className="space-y-3 bg-slate-900/80 p-4 rounded-xl border border-slate-800">
+                                    <div className="text-xs text-slate-400">
+                                        <span className="font-semibold text-slate-300">Subject:</span> {selectedLeadPitch.emailSubject || 'No Subject'}
+                                    </div>
+                                    <div 
+                                        className="text-sm text-slate-200 leading-relaxed border-t border-slate-800/80 pt-3 space-y-2"
+                                        dangerouslySetInnerHTML={{ __html: selectedLeadPitch.emailBodyHtml || '<p>No content generated.</p>' }}
+                                    ></div>
+                                </div>
+
+                                <div className="flex justify-end pt-2">
+                                    <button 
+                                        onClick={() => setSelectedLeadPitch(null)}
+                                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold">
+                                        Close Preview
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                </div>
+            );
+        }
+
+        ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    </script>
+</body>
+</html>
